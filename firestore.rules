@@ -1,0 +1,338 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified()
+        && request.auth.token.email != null
+        && request.auth.token.email == 'lvdoqt@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'role', 'fullName', 'studentCode', 'className',
+          'grade', 'school', 'teacherName', 'email', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'role', 'fullName', 'studentCode', 'className',
+          'grade', 'school', 'teacherName', 'email', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.role is string && data.role in ['student', 'teacher']
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.studentCode is string && data.studentCode.size() <= 40
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 40
+        && data.grade is string && data.grade in ['10', '11', '12']
+        && data.school is string && data.school.size() <= 150
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.email is string && data.email.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRosterStudent(data, rosterId) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'studentCode', 'className', 'grade',
+          'school', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fullName', 'studentCode', 'className', 'grade',
+          'school', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == rosterId && isValidId(data.id)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.studentCode is string && data.studentCode.size() <= 40
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 40
+        && data.grade is string && data.grade in ['10', '11', '12']
+        && data.school is string && data.school.size() <= 150
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data, submissionId) {
+      return data.keys().hasAll([
+          'id', 'studentUid', 'studentName', 'studentCode', 'studentEmail',
+          'className', 'grade', 'school', 'teacherName', 'topicId', 'topicTitle',
+          'mediaType', 'hasAudio', 'audioMimeType', 'audioSizeBytes',
+          'audioDurationSec', 'audioChunkCount', 'overallScore', 'cefrLevel',
+          'pronunciationScore', 'grammarScore', 'vocabularyScore', 'coherenceScore',
+          'status', 'teacherNote', 'reportData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentUid', 'studentName', 'studentCode', 'studentEmail',
+          'className', 'grade', 'school', 'teacherName', 'topicId', 'topicTitle',
+          'mediaType', 'hasAudio', 'audioMimeType', 'audioSizeBytes',
+          'audioDurationSec', 'audioChunkCount', 'overallScore', 'cefrLevel',
+          'pronunciationScore', 'grammarScore', 'vocabularyScore', 'coherenceScore',
+          'status', 'teacherNote', 'reportData', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == submissionId && isValidId(data.id)
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.studentCode is string && data.studentCode.size() <= 40
+        && data.studentEmail is string && data.studentEmail.size() <= 150
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 40
+        && data.grade is string && data.grade in ['10', '11', '12', 'Tự do']
+        && data.school is string && data.school.size() <= 150
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.topicId is string && data.topicId.size() <= 100
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 200
+        && data.mediaType is string && data.mediaType in ['audio', 'video', 'drive']
+        && data.hasAudio is bool
+        && data.audioMimeType is string && data.audioMimeType.size() <= 60
+        && data.audioSizeBytes is number && data.audioSizeBytes >= 0 && data.audioSizeBytes <= 5000000
+        && data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 1200
+        && data.audioChunkCount is int && data.audioChunkCount >= 0 && data.audioChunkCount <= 20
+        && data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 10
+        && data.cefrLevel is string && data.cefrLevel.size() >= 1 && data.cefrLevel.size() <= 120
+        && data.pronunciationScore is number && data.pronunciationScore >= 0 && data.pronunciationScore <= 3
+        && data.grammarScore is number && data.grammarScore >= 0 && data.grammarScore <= 2.5
+        && data.vocabularyScore is number && data.vocabularyScore >= 0 && data.vocabularyScore <= 2.5
+        && data.coherenceScore is number && data.coherenceScore >= 0 && data.coherenceScore <= 2
+        && data.status is string && data.status in ['graded', 'reviewed']
+        && data.teacherNote is string && data.teacherNote.size() <= 1000
+        && data.reportData is map
+        && data.reportData.keys().hasAll([
+          'executiveSummary', 'rubricBreakdown', 'transcription',
+          'mistakes', 'sampleHighScoringResponse', 'gdptNextStepsTips'
+        ])
+        && data.reportData.keys().hasOnly([
+          'executiveSummary', 'rubricBreakdown', 'presentationDelivery',
+          'transcription', 'mistakes', 'sampleHighScoringResponse',
+          'gdptNextStepsTips', 'driveUrl', 'videoFileName'
+        ])
+        && data.reportData.mistakes is list && data.reportData.mistakes.size() <= 50
+        && data.reportData.gdptNextStepsTips is list && data.reportData.gdptNextStepsTips.size() <= 15
+        && (data.reportData.gdptNextStepsTips.size() == 0 || data.reportData.gdptNextStepsTips[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudioChunk(data) {
+      return data.keys().hasAll(['index', 'studentUid', 'data', 'createdAt'])
+        && data.keys().hasOnly(['index', 'studentUid', 'data', 'createdAt'])
+        && data.index is int && data.index >= 0 && data.index <= 19
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 300000
+        && data.createdAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'student' || isAdmin());
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner updates own profile fields (cannot change role)
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'studentCode', 'className', 'grade',
+              'school', 'teacherName', 'email', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Teacher/Admin updates student roster info
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'studentCode', 'className', 'grade',
+              'school', 'teacherName', 'role', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+    }
+
+    // 2. Teacher / Admin Registry
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminUser(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 3. Teacher-Managed Class Roster
+    match /students/{rosterId} {
+      allow get: if isAdmin() && isValidId(rosterId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(rosterId)
+        && isValidRosterStudent(incoming(), rosterId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(rosterId)
+        && isValidRosterStudent(incoming(), rosterId)
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'studentCode', 'className', 'grade',
+          'school', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(rosterId);
+    }
+
+    // 4. Saved Speaking Submissions & Grading Reports
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn()
+        && isValidId(submissionId)
+        && (existing().studentUid == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (existing().studentUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerified()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming(), submissionId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().status == 'graded'
+        && incoming().teacherNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming(), submissionId)
+        && incoming().id == existing().id
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner attaches MP3 audio metadata while still in 'graded' state
+          (existing().studentUid == request.auth.uid
+            && existing().status == 'graded'
+            && incoming().status == 'graded'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'hasAudio', 'audioMimeType', 'audioSizeBytes',
+              'audioDurationSec', 'audioChunkCount', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Teacher reviews submission, adds note or final adjusted score
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'teacherNote', 'overallScore', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerified()
+        && isValidId(submissionId)
+        && (existing().studentUid == request.auth.uid || isAdmin());
+
+      // 5. Subcollection: MP3 Speaking Audio Chunks (Master Gate)
+      match /audioChunks/{chunkId} {
+        allow get: if isSignedIn()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && (
+            get(/databases/$(database)/documents/submissions/$(submissionId)).data.studentUid == request.auth.uid
+            || isAdmin()
+          );
+
+        allow list: if isSignedIn()
+          && isValidId(submissionId)
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && (
+            get(/databases/$(database)/documents/submissions/$(submissionId)).data.studentUid == request.auth.uid
+            || isAdmin()
+          );
+
+        allow create: if isVerified()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && isValidAudioChunk(incoming())
+          && incoming().studentUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && get(/databases/$(database)/documents/submissions/$(submissionId)).data.studentUid == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerified()
+          && isValidId(submissionId)
+          && isValidId(chunkId)
+          && exists(/databases/$(database)/documents/submissions/$(submissionId))
+          && (
+            get(/databases/$(database)/documents/submissions/$(submissionId)).data.studentUid == request.auth.uid
+            || isAdmin()
+          );
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function () {
+        try {
+          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && desc.configurable && typeof desc.get === 'function' && !desc.set) {
+            Object.defineProperty(window, 'fetch', {
+              get: desc.get,
+              set: function () {},
+              configurable: true,
+              enumerable: desc.enumerable
+            });
+          }
+        } catch (e) {}
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (event && typeof event.filename === 'string' && event.filename.indexOf('chrome-extension://') === 0) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>V-Speak AI: Grade 11-12 English Speaking Grader &amp; Coach</title>
+    <meta name="description" content="AI-powered English Speaking Grader &amp; Coach tailored for Vietnamese Grade 11 and 12 high school students following the GDPT 2018 curriculum and CEFR B1 / VSTEP standards, supporting audio recording, video uploads, and Google Drive submissions." />
+    <meta property="og:title" content="V-Speak AI: Grade 11-12 English Speaking Grader &amp; Coach" />
+    <meta property="og:description" content="AI-powered English Speaking Grader &amp; Coach tailored for Vietnamese Grade 11 and 12 high school students following the GDPT 2018 curriculum and CEFR B1 / VSTEP standards, supporting audio recording, video uploads, and Google Drive submissions." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased font-sans">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

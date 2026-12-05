@@ -1,0 +1,409 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student or teacher profile containing classroom identity and contact information.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher"],
+          "description": "Application role. Students can only create with role 'student'."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full display name of the student or teacher."
+        },
+        "studentCode": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional school student ID or roll number."
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Classroom identifier such as 11A1 or 12A2."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["10", "11", "12"],
+          "description": "High school grade level."
+        },
+        "school": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "High school name."
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Assigned English teacher name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Verified Google account email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "role",
+        "fullName",
+        "className",
+        "grade",
+        "school",
+        "email",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registry document granting teacher/admin privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin user UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Admin email address."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Admin display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "fullName", "createdAt"]
+    },
+    "RosterStudent": {
+      "title": "RosterStudent",
+      "description": "Teacher-managed student roster entry used to track class submissions and export gradebooks.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Roster document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student full name."
+        },
+        "studentCode": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "School student code or roll number."
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Class name such as 11A1."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["10", "11", "12"],
+          "description": "High school grade level."
+        },
+        "school": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "School name."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional teacher note about the student."
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Teacher UID who added the student."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "fullName",
+        "studentCode",
+        "className",
+        "grade",
+        "school",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Saved speaking evaluation report, scores, and MP3 metadata for a student attempt.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique submission document ID."
+        },
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated student UID who submitted the speaking task."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Student name at submission time."
+        },
+        "studentCode": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Student ID / roll number."
+        },
+        "studentEmail": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "Student email address."
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Student class name."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["10", "11", "12", "Tự do"],
+          "description": "Topic grade level."
+        },
+        "school": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "School name."
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Assigned teacher name."
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Curriculum topic identifier."
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Speaking topic title."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["audio", "video", "drive"],
+          "description": "Original input source type."
+        },
+        "hasAudio": {
+          "type": "boolean",
+          "description": "Whether MP3 audio chunks are stored in the audioChunks subcollection."
+        },
+        "audioMimeType": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "MIME type of saved speaking audio (audio/mpeg)."
+        },
+        "audioSizeBytes": {
+          "type": "number",
+          "description": "Total saved MP3 byte size."
+        },
+        "audioDurationSec": {
+          "type": "number",
+          "description": "Duration of speaking recording in seconds."
+        },
+        "audioChunkCount": {
+          "type": "number",
+          "description": "Number of chunk documents in audioChunks subcollection."
+        },
+        "overallScore": {
+          "type": "number",
+          "description": "Overall GDPT 2018 speaking score on 0-10 scale."
+        },
+        "cefrLevel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "CEFR / VSTEP band descriptor."
+        },
+        "pronunciationScore": {
+          "type": "number",
+          "description": "Pronunciation & Fluency subscore (0-3.0)."
+        },
+        "grammarScore": {
+          "type": "number",
+          "description": "Grammar & Accuracy subscore (0-2.5)."
+        },
+        "vocabularyScore": {
+          "type": "number",
+          "description": "Vocabulary & Relevance subscore (0-2.5)."
+        },
+        "coherenceScore": {
+          "type": "number",
+          "description": "Coherence & Task Completion subscore (0-2.0)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["graded", "reviewed"],
+          "description": "Review status ('graded' by AI, 'reviewed' by teacher)."
+        },
+        "teacherNote": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional teacher review comment."
+        },
+        "reportData": {
+          "type": "object",
+          "description": "Structured native Firestore map containing the full grading report details."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "studentUid",
+        "studentName",
+        "studentCode",
+        "studentEmail",
+        "className",
+        "grade",
+        "school",
+        "teacherName",
+        "topicId",
+        "topicTitle",
+        "mediaType",
+        "hasAudio",
+        "audioMimeType",
+        "audioSizeBytes",
+        "audioDurationSec",
+        "audioChunkCount",
+        "overallScore",
+        "cefrLevel",
+        "pronunciationScore",
+        "grammarScore",
+        "vocabularyScore",
+        "coherenceScore",
+        "status",
+        "teacherNote",
+        "reportData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AudioChunk": {
+      "title": "AudioChunk",
+      "description": "Chunked base64 slice of a student's MP3 speaking recording stored under a parent submission.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number",
+          "description": "Zero-based sequential chunk index (0..19)."
+        },
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the student who owns the parent submission."
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300000,
+          "description": "Base64-encoded chunk of the MP3 audio stream."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["index", "studentUid", "data", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated student and teacher profiles isolated per user (PII protected)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Teacher/administrator role registry."
+    },
+    "/students/{rosterId}": {
+      "schema": { "$ref": "#/entities/RosterStudent" },
+      "description": "Teacher-managed class roster entries for tracking submissions and exporting gradebooks."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Saved student speaking grading reports and scores."
+    },
+    "/submissions/{submissionId}/audioChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AudioChunk" },
+      "description": "Chunked MP3 speaking audio files linked to a parent submission."
+    }
+  }
+}

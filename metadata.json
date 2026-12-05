@@ -1,0 +1,8 @@
+{
+  "name": "V-Speak AI: Grade 11-12 English Speaking Grader & Coach",
+  "description": "AI-powered English Speaking Grader & Coach tailored for Vietnamese Grade 11 and 12 high school students following the GDPT 2018 curriculum and CEFR B1 / VSTEP standards, supporting audio recording, video uploads, and Google Drive submissions.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
