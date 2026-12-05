@@ -121,24 +121,26 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Zone 3: Account / Auth & Profile Controls */}
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
-            {/* Profile button */}
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className="flex items-center space-x-2 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-slate-700 cursor-pointer"
-              title="Hồ sơ học sinh / lớp học"
-            >
-              <UserIcon className="w-4 h-4 text-indigo-600 shrink-0" />
-              <div className="text-left max-w-[115px] sm:max-w-[150px] truncate">
-                <div className="text-xs font-bold leading-tight text-slate-900 truncate">
-                  {studentInfo.name || 'Nhập họ tên'}
+            {/* Profile / Class button (only visible after Google sign-in) */}
+            {user && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="flex items-center space-x-2 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors text-slate-700 cursor-pointer"
+                title="Chọn lớp / Chỉnh sửa hồ sơ học sinh"
+              >
+                <UserIcon className="w-4 h-4 text-indigo-600 shrink-0" />
+                <div className="text-left max-w-[115px] sm:max-w-[150px] truncate">
+                  <div className="text-xs font-bold leading-tight text-slate-900 truncate">
+                    {studentInfo.name || user.displayName || 'Học sinh'}
+                  </div>
+                  <div className="text-[10px] text-slate-500 leading-tight truncate">
+                    {studentInfo.className ? `Lớp ${studentInfo.className}` : 'Chưa chọn lớp'}
+                    {isTeacher ? ' · GV' : ''}
+                  </div>
                 </div>
-                <div className="text-[10px] text-slate-500 leading-tight truncate">
-                  {studentInfo.className || 'Chưa chọn lớp'}
-                  {isTeacher ? ' · GV' : ''}
-                </div>
-              </div>
-            </button>
+              </button>
+            )}
 
             {/* Auth Control */}
             {isAuthLoading ? (

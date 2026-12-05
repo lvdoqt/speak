@@ -12,6 +12,9 @@ import {
   Edit3,
   Loader2,
   ShieldCheck,
+  GraduationCap,
+  Check,
+  Lock,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
@@ -33,13 +36,19 @@ import { TeacherDashboard } from './components/TeacherDashboard';
 import { Topic, StudentInfo, GradeResult } from './types';
 import { CURRICULUM_TOPICS } from './data/topics';
 
-const DEFAULT_STUDENT_INFO: StudentInfo = {
-  name: 'Học sinh THPT',
+const EMPTY_STUDENT_INFO: StudentInfo = {
+  name: '',
   studentCode: '',
-  className: '11A1',
+  className: '',
   grade: '11',
   school: 'Trường THPT',
   teacherName: 'Trần Thị Hằng',
+};
+
+const QUICK_CLASS_PRESETS: Record<'10' | '11' | '12', string[]> = {
+  '10': ['10A1', '10A2', '10A3', '10A4', '10A5', '10A6'],
+  '11': ['11A1', '11A2', '11A3', '11A4', '11A5', '11A6'],
+  '12': ['12A1', '12A2', '12A3', '12A4', '12A5', '12A6'],
 };
 
 export default function App() {
@@ -52,34 +61,30 @@ export default function App() {
   const [isTeacher, setIsTeacher] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Student Profile state
-  const [studentInfo, setStudentInfo] = useState<StudentInfo>(() => {
-    const saved = localStorage.getItem('vspeak_student_info');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return {
-          ...DEFAULT_STUDENT_INFO,
-          ...parsed,
-          teacherName: parsed.teacherName || 'Trần Thị Hằng',
-        };
-      } catch {}
-    }
-    return DEFAULT_STUDENT_INFO;
+  // Student Profile & Class Selection state (only active after Google sign-in)
+  const [studentInfo, setStudentInfo] = useState<StudentInfo>(EMPTY_STUDENT_INFO);
+  const [hasSelectedClass, setHasSelectedClass] = useState<boolean>(false);
+  const [inlineClassDraft, setInlineClassDraft] = useState<{
+    name: string;
+    studentCode: string;
+    grade: '10' | '11' | '12';
+    className: string;
+    school: string;
+    teacherName: string;
+  }>({
+    name: '',
+    studentCode: '',
+    grade: '11',
+    className: '',
+    school: 'Trường THPT',
+    teacherName: 'Trần Thị Hằng',
   });
+  const [isSavingInlineClass, setIsSavingInlineClass] = useState<boolean>(false);
+  const [inlineClassError, setInlineClassError] = useState<string | null>(null);
 
-  // Cloud + Local submissions
+  // Cloud submissions (strictly authenticated per student)
   const [cloudSubmissions, setCloudSubmissions] = useState<GradeResult[]>([]);
   const [isLoadingReports, setIsLoadingReports] = useState<boolean>(false);
-  const [localHistory, setLocalHistory] = useState<GradeResult[]>(() => {
-    const saved = localStorage.getItem('vspeak_history');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {}
-    }
-    return [];
-  });
 
   // Selected Topic state
   const [selectedTopic, setSelectedTopic] = useState<Topic>(CURRICULUM_TOPICS[0]);
@@ -124,7 +129,7 @@ export default function App() {
     source: 'reports' | 'teacher';
   } | null>(null);
 
-  // Profile modal
+  // Profile modal (only accessible after login)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
   const createdLocalUrlsRef = useRef<string[]>([]);
 
@@ -134,7 +139,6 @@ export default function App() {
     };
   }, []);
 
-  // Load user's cloud submissions
   const refreshMySubmissions = async (uid: string) => {
     setIsLoadingReports(true);
     try {
@@ -154,6 +158,11 @@ export default function App() {
       if (!fbUser) {
         setIsTeacher(false);
         setCloudSubmissions([]);
+        setStudentInfo(EMPTY_STUDENT_INFO);
+        setHasSelectedClass(false);
+        setCurrentResult(null);
+        setInspectingReport(null);
+        setIsProfileModalOpen(false);
         setActiveView((prev) => (prev === 'teacher' ? 'practice' : prev));
         setIsAuthLoading(false);
         return;
@@ -166,31 +175,47 @@ export default function App() {
         ]);
         setIsTeacher(teacherFlag);
 
-        if (profile) {
+        if (profile && profile.className && profile.className.trim().length > 0) {
           const syncedInfo: StudentInfo = {
             name: profile.fullName || fbUser.displayName || 'Học sinh',
             studentCode: profile.studentCode || '',
-            className: profile.className || '11A1',
+            className: profile.className.trim(),
             grade: profile.grade || '11',
             school: profile.school || 'Trường THPT',
             teacherName: profile.teacherName || 'Trần Thị Hằng',
             email: profile.email || fbUser.email || '',
           };
           setStudentInfo(syncedInfo);
-          localStorage.setItem('vspeak_student_info', JSON.stringify(syncedInfo));
+          setHasSelectedClass(true);
+          setInlineClassDraft({
+            name: syncedInfo.name,
+            studentCode: syncedInfo.studentCode || '',
+            grade: syncedInfo.grade || '11',
+            className: syncedInfo.className,
+            school: syncedInfo.school,
+            teacherName: syncedInfo.teacherName || 'Trần Thị Hằng',
+          });
         } else {
-          // Initialize profile from Google account + local defaults
-          const initialInfo: StudentInfo = {
-            ...studentInfo,
-            name:
-              studentInfo.name && studentInfo.name !== DEFAULT_STUDENT_INFO.name
-                ? studentInfo.name
-                : fbUser.displayName || 'Học sinh THPT',
+          // Signed in for the first time (or class not yet chosen): require explicit class selection
+          const starterInfo: StudentInfo = {
+            name: profile?.fullName || fbUser.displayName || '',
+            studentCode: profile?.studentCode || '',
+            className: '',
+            grade: profile?.grade || '11',
+            school: profile?.school || 'Trường THPT',
+            teacherName: profile?.teacherName || 'Trần Thị Hằng',
             email: fbUser.email || '',
           };
-          setStudentInfo(initialInfo);
-          localStorage.setItem('vspeak_student_info', JSON.stringify(initialInfo));
-          await saveUserProfile(fbUser, initialInfo, teacherFlag);
+          setStudentInfo(starterInfo);
+          setHasSelectedClass(false);
+          setInlineClassDraft({
+            name: starterInfo.name,
+            studentCode: starterInfo.studentCode || '',
+            grade: starterInfo.grade || '11',
+            className: '',
+            school: starterInfo.school,
+            teacherName: starterInfo.teacherName || 'Trần Thị Hằng',
+          });
         }
 
         await refreshMySubmissions(fbUser.uid);
@@ -202,26 +227,13 @@ export default function App() {
     });
 
     return () => unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Merge cloud and local submissions (deduped, sorted newest first)
-  const mergedSubmissions = useMemo(() => {
-    const map = new Map<string, GradeResult>();
-    cloudSubmissions.forEach((item, idx) => {
-      const key = item.id || `cloud-${idx}`;
-      map.set(key, { ...item, id: key });
-    });
-    localHistory.forEach((item, idx) => {
-      const key = item.id || `local-${idx}`;
-      if (!map.has(key)) {
-        map.set(key, { ...item, id: key });
-      }
-    });
-    return Array.from(map.values()).sort((a, b) =>
+  const sortedSubmissions = useMemo(() => {
+    return [...cloudSubmissions].sort((a, b) =>
       (b.timestamp || '').localeCompare(a.timestamp || '')
     );
-  }, [cloudSubmissions, localHistory]);
+  }, [cloudSubmissions]);
 
   const handleSignIn = async () => {
     setAuthNotice(null);
@@ -244,40 +256,68 @@ export default function App() {
     }
   };
 
-  // Save student profile locally + Firestore when logged in
+  // Save student profile & confirm class in Firestore
   const handleSaveStudentInfo = async (info: StudentInfo) => {
+    if (!user) return;
+    const trimmedName = info.name.trim();
+    const trimmedClass = info.className.trim();
+    if (!trimmedName || !trimmedClass) {
+      throw new Error('Vui lòng nhập đầy đủ Họ tên và Lớp học.');
+    }
     const updatedInfo: StudentInfo = {
       ...info,
-      email: user?.email || info.email || '',
+      name: trimmedName,
+      className: trimmedClass,
+      studentCode: (info.studentCode || '').trim(),
+      school: info.school.trim() || 'Trường THPT',
+      teacherName: (info.teacherName || 'Trần Thị Hằng').trim(),
+      email: user.email || info.email || '',
     };
+    await saveUserProfile(user, updatedInfo, isTeacher);
     setStudentInfo(updatedInfo);
-    localStorage.setItem('vspeak_student_info', JSON.stringify(updatedInfo));
-    if (user) {
-      await saveUserProfile(user, updatedInfo, isTeacher);
+    setHasSelectedClass(true);
+    setInlineClassDraft({
+      name: updatedInfo.name,
+      studentCode: updatedInfo.studentCode || '',
+      grade: updatedInfo.grade || '11',
+      className: updatedInfo.className,
+      school: updatedInfo.school,
+      teacherName: updatedInfo.teacherName || 'Trần Thị Hằng',
+    });
+  };
+
+  const handleConfirmInlineClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setInlineClassError(null);
+    if (!user) return;
+    if (!inlineClassDraft.name.trim()) {
+      setInlineClassError('Vui lòng nhập Họ và tên học sinh.');
+      return;
     }
-  };
-
-  const saveToLocalHistory = (result: GradeResult) => {
-    // Strip ephemeral blob URL before serializing into localStorage
-    const { localAudioUrl: _omit, ...serializable } = result;
-    const updated = [serializable, ...localHistory.filter((i) => i.id !== result.id)].slice(0, 40);
-    setLocalHistory(updated);
+    if (!inlineClassDraft.className.trim()) {
+      setInlineClassError('Vui lòng chọn hoặc nhập tên Lớp học (ví dụ: 11A1, 12A2).');
+      return;
+    }
+    setIsSavingInlineClass(true);
     try {
-      localStorage.setItem('vspeak_history', JSON.stringify(updated));
-    } catch {}
-  };
-
-  const handleDeleteLocalResult = (id: string) => {
-    const updated = localHistory.filter((item) => item.id !== id);
-    setLocalHistory(updated);
-    try {
-      localStorage.setItem('vspeak_history', JSON.stringify(updated));
-    } catch {}
+      await handleSaveStudentInfo({
+        name: inlineClassDraft.name,
+        studentCode: inlineClassDraft.studentCode,
+        grade: inlineClassDraft.grade,
+        className: inlineClassDraft.className,
+        school: inlineClassDraft.school,
+        teacherName: inlineClassDraft.teacherName,
+        email: user.email || '',
+      });
+    } catch (err: any) {
+      setInlineClassError(err?.message || 'Không thể lưu lớp học. Vui lòng thử lại.');
+    } finally {
+      setIsSavingInlineClass(false);
+    }
   };
 
   const handleDeletedCloudResult = (id: string) => {
     setCloudSubmissions((prev) => prev.filter((item) => item.id !== id));
-    handleDeleteLocalResult(id);
   };
 
   const cleanErrorMessage = (msg: unknown): string => {
@@ -306,8 +346,17 @@ export default function App() {
     return str;
   };
 
-  // Grade submission handler -> Gemini API -> Auto-save Report + MP3 to Firestore
+  // Grade submission handler -> Strictly requires signed-in user + selected class -> Save Report + MP3 to Firestore
   const handleGradeSubmit = async (payload: GradeSubmitPayload) => {
+    if (!user) {
+      setGradingErrorMessage('Vui lòng đăng nhập Google trước khi chấm điểm và lưu bài nói.');
+      return;
+    }
+    if (!hasSelectedClass || !studentInfo.className.trim()) {
+      setGradingErrorMessage('Vui lòng chọn lớp học trước khi chấm điểm bài nói.');
+      return;
+    }
+
     setIsGrading(true);
     setGradingErrorMessage(null);
     setSyncSuccessBanner(null);
@@ -361,7 +410,6 @@ export default function App() {
       setCurrentResult(baseResult);
       setIsGrading(false);
 
-      // Scroll smoothly to report
       setTimeout(() => {
         const el = document.getElementById('result-section');
         if (el) {
@@ -369,42 +417,38 @@ export default function App() {
         }
       }, 100);
 
-      // Persist to Firebase Firestore (Report + MP3 audio chunks) if logged in
-      if (user) {
-        setIsSyncingSubmission(true);
-        try {
-          const savedCloud = await saveSubmissionWithMp3({
-            user,
-            studentInfo,
-            topic: selectedTopic,
-            result: baseResult,
-            mp3Data: payload.mp3Data || null,
-          });
-          const mergedCloudResult: GradeResult = {
-            ...savedCloud,
-            localAudioUrl: localMp3Url,
-          };
-          setCurrentResult(mergedCloudResult);
-          setCloudSubmissions((prev) => [
-            mergedCloudResult,
-            ...prev.filter((i) => i.id !== mergedCloudResult.id),
-          ]);
-          setSyncSuccessBanner(
-            savedCloud.hasAudio
-              ? 'Đã tự động lưu Phiếu chấm & tệp âm thanh MP3 lên hệ thống sổ điểm lớp học.'
-              : 'Đã tự động lưu Phiếu chấm lên hệ thống sổ điểm lớp học.'
-          );
-        } catch (cloudErr) {
-          console.error('Cloud submission sync failed:', cloudErr);
-          saveToLocalHistory(baseResult);
-          setSyncSuccessBanner(
-            'Phiếu chấm đã được lưu tạm trên thiết bị (chưa đồng bộ được lên máy chủ).'
-          );
-        } finally {
-          setIsSyncingSubmission(false);
-        }
-      } else {
-        saveToLocalHistory(baseResult);
+      // Persist both Grading Report and MP3 audio chunks to Firestore
+      setIsSyncingSubmission(true);
+      try {
+        const savedCloud = await saveSubmissionWithMp3({
+          user,
+          studentInfo,
+          topic: selectedTopic,
+          result: baseResult,
+          mp3Data: payload.mp3Data || null,
+        });
+        const mergedCloudResult: GradeResult = {
+          ...savedCloud,
+          localAudioUrl: localMp3Url,
+        };
+        setCurrentResult(mergedCloudResult);
+        setCloudSubmissions((prev) => [
+          mergedCloudResult,
+          ...prev.filter((i) => i.id !== mergedCloudResult.id),
+        ]);
+        setSyncSuccessBanner(
+          savedCloud.hasAudio
+            ? `Đã lưu Phiếu chấm & file MP3 của ${studentInfo.name} (Lớp ${studentInfo.className}) lên sổ điểm giáo viên.`
+            : `Đã lưu Phiếu chấm của ${studentInfo.name} (Lớp ${studentInfo.className}) lên sổ điểm giáo viên.`
+        );
+      } catch (cloudErr: any) {
+        console.error('Cloud submission sync failed:', cloudErr);
+        setGradingErrorMessage(
+          cloudErr?.message ||
+            'Đã chấm điểm xong nhưng chưa lưu được phiếu chấm và MP3 lên máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.'
+        );
+      } finally {
+        setIsSyncingSubmission(false);
       }
     } catch (err: any) {
       console.error('Error during grading:', err);
@@ -421,6 +465,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const scrollToClassSelection = () => {
+    const el = document.getElementById('class-selection-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (user) {
+      setIsProfileModalOpen(true);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
       {/* Global Compact Header */}
@@ -428,8 +481,14 @@ export default function App() {
         studentInfo={studentInfo}
         activeView={activeView}
         onChangeView={handleChangeView}
-        onOpenProfile={() => setIsProfileModalOpen(true)}
-        reportsCount={mergedSubmissions.length}
+        onOpenProfile={() => {
+          if (user) {
+            setIsProfileModalOpen(true);
+          } else {
+            handleSignIn();
+          }
+        }}
+        reportsCount={sortedSubmissions.length}
         user={user}
         isTeacher={isTeacher}
         isAuthLoading={isAuthLoading}
@@ -468,15 +527,221 @@ export default function App() {
                 </h1>
 
                 <p className="text-xs sm:text-sm text-indigo-100/90 leading-relaxed">
-                  Ghi âm trực tiếp trên điện thoại hoặc máy tính, tự động lưu file <strong>.MP3</strong> &amp; phiếu chấm thang <strong>10.0</strong> (Phát âm 3.0 · Ngữ pháp 2.5 · Từ vựng 2.5 · Mạch lạc 2.0) để nộp giáo viên.
+                  Đăng nhập Google, chọn lớp và ghi âm trực tiếp trên điện thoại hoặc máy tính. Hệ thống chấm theo thang <strong>10.0</strong> và tự động lưu <strong>Phiếu điểm + file .MP3</strong> về sổ điểm lớp.
                 </p>
               </div>
             </section>
 
-            {/* Student Account / Cloud Submission Strip */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
-              {user ? (
-                <>
+            {/* Step 0: Authentication & Class Selection Gate */}
+            <section id="class-selection-section" className="print:hidden">
+              {!user ? (
+                <div className="bg-white rounded-2xl border-2 border-indigo-200 p-4 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start space-x-3.5">
+                    <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                        Đăng nhập tài khoản Google để chọn lớp &amp; bắt đầu thi nói
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Học sinh cần đăng nhập Google trước khi <strong>chọn lớp</strong>, bấm{' '}
+                        <strong>Bắt đầu ghi âm</strong>, <strong>Chấm điểm</strong> và lưu phiếu chấm kèm file MP3 lên lớp.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSignIn}
+                    disabled={isAuthLoading}
+                    className="min-h-[48px] px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm shadow-indigo-100 transition-colors flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+                  >
+                    {isAuthLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <LogIn className="w-4 h-4" />
+                    )}
+                    <span>Đăng nhập bằng Google</span>
+                  </button>
+                </div>
+              ) : !hasSelectedClass ? (
+                <form
+                  onSubmit={handleConfirmInlineClass}
+                  className="bg-white rounded-2xl border-2 border-amber-300 p-4 sm:p-6 shadow-xs space-y-4"
+                >
+                  <div className="flex items-start space-x-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                      <GraduationCap className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                        Chọn Lớp &amp; Xác Nhận Thông Tin Học Sinh (Bắt buộc trước khi ghi âm)
+                      </h2>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Đã đăng nhập: <strong>{user.email}</strong>. Chọn đúng lớp của bạn để mở khóa nút <strong>Bắt đầu ghi âm</strong> và <strong>Chấm điểm</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  {inlineClassError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                      {inlineClassError}
+                    </div>
+                  )}
+
+                  {/* Quick Grade + Class Selector */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Chọn Khối:
+                      </span>
+                      {(['10', '11', '12'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() =>
+                            setInlineClassDraft((prev) => ({
+                              ...prev,
+                              grade: g,
+                              className: prev.className.startsWith(g) ? prev.className : '',
+                            }))
+                          }
+                          className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                            inlineClassDraft.grade === g
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          Khối {g}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Chọn nhanh Lớp:
+                      </span>
+                      {QUICK_CLASS_PRESETS[inlineClassDraft.grade].map((cls) => (
+                        <button
+                          key={cls}
+                          type="button"
+                          onClick={() =>
+                            setInlineClassDraft((prev) => ({ ...prev, className: cls }))
+                          }
+                          className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                            inlineClassDraft.className === cls
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                          }`}
+                        >
+                          {cls}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                        Họ và tên học sinh *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={inlineClassDraft.name}
+                        onChange={(e) =>
+                          setInlineClassDraft((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        placeholder="VD: Nguyễn Minh Anh"
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                        Tên Lớp * (hoặc gõ lớp khác)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={inlineClassDraft.className}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const detectedGrade = val.includes('10')
+                            ? '10'
+                            : val.includes('12')
+                            ? '12'
+                            : val.includes('11')
+                            ? '11'
+                            : inlineClassDraft.grade;
+                          setInlineClassDraft((prev) => ({
+                            ...prev,
+                            className: val,
+                            grade: detectedGrade,
+                          }));
+                        }}
+                        placeholder="VD: 11A1, 12 Anh"
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                        Mã HS / STT
+                      </label>
+                      <input
+                        type="text"
+                        value={inlineClassDraft.studentCode}
+                        onChange={(e) =>
+                          setInlineClassDraft((prev) => ({
+                            ...prev,
+                            studentCode: e.target.value,
+                          }))
+                        }
+                        placeholder="VD: 05"
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                        Trường THPT
+                      </label>
+                      <input
+                        type="text"
+                        value={inlineClassDraft.school}
+                        onChange={(e) =>
+                          setInlineClassDraft((prev) => ({ ...prev, school: e.target.value }))
+                        }
+                        placeholder="VD: THPT Nguyễn Huệ"
+                        className="w-full min-h-[44px] px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={isSavingInlineClass}
+                      className="min-h-[46px] w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors flex items-center justify-center space-x-2 cursor-pointer"
+                    >
+                      {isSavingInlineClass ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Đang lưu lớp học...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>Xác nhận Lớp &amp; Mở khóa Ghi âm</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="bg-white rounded-2xl border border-emerald-200/90 p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center space-x-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 flex items-center justify-center shrink-0">
                       <Cloud className="w-5 h-5" />
@@ -488,7 +753,7 @@ export default function App() {
                         {studentInfo.className}
                       </div>
                       <div className="text-[11px] sm:text-xs text-slate-500 truncate">
-                        Bài nói chấm xong sẽ tự động lưu Phiếu chấm &amp; file MP3 về lớp · GV:{' '}
+                        Đã mở khóa ghi âm &amp; chấm điểm · Tự động lưu Phiếu chấm &amp; MP3 về lớp · GV:{' '}
                         {studentInfo.teacherName}
                       </div>
                     </div>
@@ -501,7 +766,7 @@ export default function App() {
                       className="min-h-[40px] flex-1 sm:flex-initial flex items-center justify-center space-x-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>Đổi thông tin HS</span>
+                      <span>Đổi lớp / Hồ sơ</span>
                     </button>
                     {isTeacher && (
                       <button
@@ -514,32 +779,7 @@ export default function App() {
                       </button>
                     )}
                   </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center space-x-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shrink-0">
-                      <LogIn className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold text-slate-900">
-                        Đăng nhập Google để nộp điểm &amp; lưu MP3 lên sổ điểm lớp
-                      </div>
-                      <div className="text-[11px] sm:text-xs text-slate-500">
-                        Học sinh có thể dùng thử ngay hoặc đăng nhập 1 chạm để giáo viên lấy điểm và nghe lại bài nói.
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSignIn}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>Đăng nhập Google</span>
-                  </button>
-                </>
+                </div>
               )}
             </section>
 
@@ -560,7 +800,7 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0 self-end sm:self-center">
-                  {lastGradePayload && (
+                  {lastGradePayload && user && hasSelectedClass && (
                     <button
                       type="button"
                       onClick={() => handleGradeSubmit(lastGradePayload)}
@@ -601,7 +841,7 @@ export default function App() {
               />
             </section>
 
-            {/* Section 2: Input Methods (Mic / Video Upload / Google Drive) */}
+            {/* Section 2: Input Methods (Gated behind Login + Class Selection) */}
             <section className="print:hidden space-y-3">
               <div className="flex items-center space-x-2 text-slate-800 font-extrabold text-sm sm:text-lg">
                 <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center font-mono shrink-0">
@@ -613,13 +853,17 @@ export default function App() {
               <InputTabs
                 onGradeSubmit={handleGradeSubmit}
                 isGrading={isGrading}
+                isAuthenticated={Boolean(user)}
+                isClassConfirmed={hasSelectedClass && Boolean(studentInfo.className.trim())}
+                onRequestSignIn={handleSignIn}
+                onRequestSelectClass={scrollToClassSelection}
                 studentInfo={studentInfo}
                 topicTitle={selectedTopic.title}
               />
             </section>
 
             {/* Section 3: Diagnostic Feedback & Official Report */}
-            {currentResult && (
+            {currentResult && user && (
               <section id="result-section" className="space-y-3 pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
                   <div className="flex items-center space-x-2 text-slate-800 font-extrabold text-sm sm:text-lg">
@@ -639,15 +883,6 @@ export default function App() {
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span>{syncSuccessBanner}</span>
                     </span>
-                  ) : !user ? (
-                    <button
-                      type="button"
-                      onClick={handleSignIn}
-                      className="inline-flex items-center space-x-1.5 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
-                    >
-                      <LogIn className="w-3.5 h-3.5" />
-                      <span>Chưa đăng nhập · Bấm để nộp bài cho giáo viên từ lần sau</span>
-                    </button>
                   ) : null}
                 </div>
 
@@ -667,7 +902,29 @@ export default function App() {
         {/* ================= VIEW 2: SAVED REPORTS & MP3 LIBRARY ================= */}
         {activeView === 'reports' && (
           <>
-            {inspectingReport && inspectingReport.source === 'reports' ? (
+            {!user ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                  <Lock className="w-7 h-7" />
+                </div>
+                <div className="max-w-md mx-auto space-y-1.5">
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    Đăng nhập để xem Phiếu chấm &amp; MP3 đã lưu
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500">
+                    Tất cả phiếu đánh giá và bản ghi âm MP3 bài nói được lưu an toàn theo tài khoản Google của học sinh.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="min-h-[46px] inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Đăng nhập bằng Google</span>
+                </button>
+              </div>
+            ) : inspectingReport && inspectingReport.source === 'reports' ? (
               <GradingReport
                 result={inspectingReport.result}
                 studentInfo={inspectingReport.result.studentInfo || studentInfo}
@@ -678,7 +935,7 @@ export default function App() {
               />
             ) : (
               <SavedReportsView
-                submissions={mergedSubmissions}
+                submissions={sortedSubmissions}
                 isSignedIn={Boolean(user)}
                 isLoading={isLoadingReports}
                 onRefresh={() => {
@@ -689,7 +946,7 @@ export default function App() {
                   setInspectingReport({ result: res, audioUrl, source: 'reports' });
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onDeleteLocalResult={handleDeleteLocalResult}
+                onDeleteLocalResult={() => {}}
                 onDeletedCloudResult={handleDeletedCloudResult}
               />
             )}
@@ -764,9 +1021,9 @@ export default function App() {
           >
             <div className="relative">
               <FileText className="w-5 h-5" />
-              {mergedSubmissions.length > 0 && (
+              {user && sortedSubmissions.length > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 flex items-center justify-center rounded-full bg-indigo-600 text-white text-[9px] font-mono font-bold tabular-nums">
-                  {mergedSubmissions.length}
+                  {sortedSubmissions.length}
                 </span>
               )}
             </div>
@@ -788,23 +1045,31 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setIsProfileModalOpen(true)}
+            onClick={() => {
+              if (user) {
+                setIsProfileModalOpen(true);
+              } else {
+                handleSignIn();
+              }
+            }}
             className="flex flex-col items-center justify-center space-y-0.5 text-[11px] font-bold text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
           >
-            <UserIcon className="w-5 h-5" />
-            <span>Hồ sơ</span>
+            {user ? <UserIcon className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
+            <span>{user ? 'Lớp & Hồ sơ' : 'Đăng nhập'}</span>
           </button>
         </div>
       </nav>
 
-      {/* Student Profile Modal */}
-      <StudentProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        studentInfo={studentInfo}
-        isSignedIn={Boolean(user)}
-        onSave={handleSaveStudentInfo}
-      />
+      {/* Student Profile / Class Modal (Only openable when signed in) */}
+      {user && (
+        <StudentProfileModal
+          isOpen={isProfileModalOpen}
+          onClose={() => setIsProfileModalOpen(false)}
+          studentInfo={studentInfo}
+          isSignedIn={Boolean(user)}
+          onSave={handleSaveStudentInfo}
+        />
+      )}
     </div>
   );
 }

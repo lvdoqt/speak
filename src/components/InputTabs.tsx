@@ -15,6 +15,9 @@ import {
   Sliders,
   Download,
   X,
+  Lock,
+  LogIn,
+  GraduationCap,
 } from 'lucide-react';
 import {
   formatTime,
@@ -44,6 +47,10 @@ export interface GradeSubmitPayload {
 interface InputTabsProps {
   onGradeSubmit: (payload: GradeSubmitPayload) => Promise<void>;
   isGrading: boolean;
+  isAuthenticated: boolean;
+  isClassConfirmed: boolean;
+  onRequestSignIn: () => void;
+  onRequestSelectClass: () => void;
   studentInfo?: StudentInfo;
   topicTitle?: string;
 }
@@ -51,9 +58,14 @@ interface InputTabsProps {
 export const InputTabs: React.FC<InputTabsProps> = ({
   onGradeSubmit,
   isGrading,
+  isAuthenticated,
+  isClassConfirmed,
+  onRequestSignIn,
+  onRequestSelectClass,
   studentInfo,
   topicTitle,
 }) => {
+  const canSubmitAndRecord = isAuthenticated && isClassConfirmed;
   const [activeTab, setActiveTab] = useState<'record' | 'upload' | 'drive'>('record');
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -125,6 +137,14 @@ export const InputTabs: React.FC<InputTabsProps> = ({
   // Tab 1: Live Audio Recording Handler
   const startRecording = async () => {
     setValidationError(null);
+    if (!isAuthenticated) {
+      setValidationError('Vui lòng đăng nhập Google trước khi bắt đầu ghi âm.');
+      return;
+    }
+    if (!isClassConfirmed) {
+      setValidationError('Vui lòng chọn lớp học trước khi bắt đầu ghi âm.');
+      return;
+    }
     try {
       setRecordedAudioBlob(null);
       setRecordedMp3(null);
@@ -286,6 +306,14 @@ export const InputTabs: React.FC<InputTabsProps> = ({
   // Tab 2: File Upload Handler
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     setValidationError(null);
+    if (!isAuthenticated) {
+      setValidationError('Vui lòng đăng nhập Google trước khi tải bài nói.');
+      return;
+    }
+    if (!isClassConfirmed) {
+      setValidationError('Vui lòng chọn lớp học trước khi tải bài nói.');
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -353,6 +381,14 @@ export const InputTabs: React.FC<InputTabsProps> = ({
   // Final Submit Handler
   const handleSubmitGrading = async () => {
     setValidationError(null);
+    if (!isAuthenticated) {
+      setValidationError('Vui lòng đăng nhập Google để chấm điểm và lưu phiếu chấm, MP3.');
+      return;
+    }
+    if (!isClassConfirmed) {
+      setValidationError('Vui lòng chọn lớp học trước khi gửi chấm điểm.');
+      return;
+    }
 
     if (activeTab === 'record') {
       if (!recordedAudioBlob) {
@@ -636,6 +672,57 @@ export const InputTabs: React.FC<InputTabsProps> = ({
       </div>
 
       <div className="p-4 sm:p-6 space-y-5">
+        {/* Login / Class Selection Gate Banner */}
+        {!isAuthenticated ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-extrabold text-sm text-indigo-950">
+                  Đăng nhập Google để mở khóa Ghi âm &amp; Chấm điểm
+                </h4>
+                <p className="text-xs text-indigo-800/90 mt-0.5 leading-relaxed">
+                  Học sinh cần đăng nhập và chọn lớp trước khi bấm <strong>Bắt đầu Ghi Âm</strong> và <strong>Chấm điểm</strong> để hệ thống lưu phiếu điểm &amp; file MP3 về lớp.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onRequestSignIn}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Đăng nhập Google</span>
+            </button>
+          </div>
+        ) : !isClassConfirmed ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-extrabold text-sm text-amber-950">
+                  Vui lòng chọn Lớp học để mở khóa Ghi âm &amp; Chấm điểm
+                </h4>
+                <p className="text-xs text-amber-900/90 mt-0.5 leading-relaxed">
+                  Hãy chọn lớp của bạn ở khung phía trên (hoặc bấm nút bên cạnh) để phiếu điểm và file MP3 được lưu đúng danh sách lớp.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onRequestSelectClass}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Chọn lớp ngay</span>
+            </button>
+          </div>
+        ) : null}
+
         {/* Inline Validation Error Banner */}
         {validationError && (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800 flex items-start justify-between gap-3">
@@ -720,11 +807,19 @@ export const InputTabs: React.FC<InputTabsProps> = ({
                 <button
                   type="button"
                   onClick={startRecording}
-                  disabled={isGrading || isEncodingMp3}
-                  className="min-h-[48px] flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-98 disabled:opacity-60 text-white font-bold text-sm shadow-sm shadow-indigo-100 transition-all cursor-pointer"
+                  disabled={!canSubmitAndRecord || isGrading || isEncodingMp3}
+                  className="min-h-[48px] flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-98 disabled:bg-slate-300 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm shadow-indigo-100 transition-all cursor-pointer"
                 >
-                  <Mic className="w-5 h-5" />
-                  <span>{recordedAudioUrl ? 'Ghi âm lại từ đầu' : 'Bắt đầu Ghi Âm'}</span>
+                  {!canSubmitAndRecord ? <Lock className="w-4 h-4" /> : <Mic className="w-5 h-5" />}
+                  <span>
+                    {!isAuthenticated
+                      ? 'Đăng nhập để Bắt đầu Ghi Âm'
+                      : !isClassConfirmed
+                      ? 'Chọn lớp để Bắt đầu Ghi Âm'
+                      : recordedAudioUrl
+                      ? 'Ghi âm lại từ đầu'
+                      : 'Bắt đầu Ghi Âm'}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -807,11 +902,18 @@ export const InputTabs: React.FC<InputTabsProps> = ({
             </div>
 
             {!uploadedFile ? (
-              <label className="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/30 rounded-2xl p-7 sm:p-8 flex flex-col items-center justify-center cursor-pointer transition-all text-center">
+              <label
+                className={`border-2 border-dashed rounded-2xl p-7 sm:p-8 flex flex-col items-center justify-center transition-all text-center ${
+                  canSubmitAndRecord
+                    ? 'border-slate-300 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/30 cursor-pointer'
+                    : 'border-slate-200 bg-slate-100/70 opacity-70 cursor-not-allowed'
+                }`}
+              >
                 <input
                   type="file"
                   accept="audio/*,video/*,.mp3,.wav,.m4a,.webm,.mp4,.mov"
                   onChange={handleFileUpload}
+                  disabled={!canSubmitAndRecord}
                   className="hidden"
                 />
                 <div className="w-14 h-14 rounded-2xl bg-indigo-100/80 text-indigo-600 flex items-center justify-center mb-3 shadow-2xs">
@@ -950,8 +1052,8 @@ export const InputTabs: React.FC<InputTabsProps> = ({
                 <button
                   type="button"
                   onClick={handleFetchDriveMedia}
-                  disabled={!driveFileId || isFetchingDrive}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer"
+                  disabled={!canSubmitAndRecord || !driveFileId || isFetchingDrive}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer"
                 >
                   {isFetchingDrive ? (
                     <>
@@ -1097,10 +1199,20 @@ export const InputTabs: React.FC<InputTabsProps> = ({
           <button
             type="button"
             onClick={handleSubmitGrading}
-            disabled={isGrading || isProcessingVideoAudio || isEncodingMp3}
-            className="min-h-[48px] w-full sm:w-auto px-7 py-3.5 rounded-xl bg-linear-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-md shadow-indigo-200 active:scale-98 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+            disabled={!canSubmitAndRecord || isGrading || isProcessingVideoAudio || isEncodingMp3}
+            className="min-h-[48px] w-full sm:w-auto px-7 py-3.5 rounded-xl bg-linear-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed text-white font-extrabold text-sm shadow-md shadow-indigo-200 active:scale-98 transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
-            {isGrading ? (
+            {!isAuthenticated ? (
+              <>
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Đăng nhập để Chấm Điểm &amp; Lưu Phiếu</span>
+              </>
+            ) : !isClassConfirmed ? (
+              <>
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Chọn lớp để Chấm Điểm &amp; Lưu Phiếu</span>
+              </>
+            ) : isGrading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin shrink-0" />
                 <span>AI Đang Chấm &amp; Lưu Phiếu...</span>
@@ -1113,7 +1225,7 @@ export const InputTabs: React.FC<InputTabsProps> = ({
             ) : (
               <>
                 <Sparkles className="w-5 h-5 shrink-0" />
-                <span>Chấm Điểm &amp; Lưu Bài Nói (GDPT 2018)</span>
+                <span>Chấm Điểm &amp; Lưu Phiếu + MP3 (GDPT 2018)</span>
               </>
             )}
           </button>
